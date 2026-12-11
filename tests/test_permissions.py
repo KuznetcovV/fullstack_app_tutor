@@ -39,12 +39,14 @@ async def test_student_has_no_access_to_crm(method, url, student_client):
 @pytest.mark.parametrize("method, url", CRM_ENDPOINTS)
 async def test_admin_has_access_to_crm(method, url, admin_client):
     response = await admin_client.request(method, url)
-    assert response.status_code != 403, response.text
+    assert response.status_code not in (403, 401), response.text
+    assert response.status_code < 500, response.text
 
 @pytest.mark.parametrize("method, url", CRM_ENDPOINTS)
 async def test_teacher_has_access_to_crm(method, url, teacher_client):
     response = await teacher_client.request(method, url)
-    assert response.status_code != 403, response.text
+    assert response.status_code not in (403, 401), response.text
+    assert response.status_code < 500, response.text
 
 @pytest.mark.parametrize("role", ["teacher", "admin"])
 async def test_register_ignores_role_field_and_creates_student(role, client):
