@@ -60,6 +60,14 @@ class CancelledLesson(TimestampMixin, Base):
 class TransferredLesson(TimestampMixin, Base):
     __tablename__ = "transferred_lessons"
 
+    __table_args__ = (
+        UniqueConstraint(
+            "lesson_id",
+            "old_date",
+            name="uq_transferred_lesson_old_date"
+        ),
+    )
+
     id: Mapped[int] = mapped_column(primary_key=True)
     lesson_id: Mapped[int] = mapped_column(ForeignKey("lessons.id", ondelete="CASCADE"))
     old_date: Mapped[date] = mapped_column(Date)
