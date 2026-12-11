@@ -50,9 +50,9 @@ async def test_teacher_has_access_to_crm(method, url, teacher_client):
 async def test_register_ignores_role_field_and_creates_student(role, client):
     
     response = await client.post("/auth/register", json={
-        "login": role,
+        "login": "coollogin",
         "password": "strongpassword123",
-        "role": "teacher"
+        "role": role
     })
 
     assert response.status_code == 200, response.text
