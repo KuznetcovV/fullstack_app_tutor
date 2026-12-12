@@ -1,3 +1,5 @@
+import pytest
+
 async def test_login_returns_token(client):
     await client.post("/auth/register", json={
         "login": "test_user",
@@ -191,3 +193,21 @@ async def test_refresh_without_token_field_returns_422(client):
 async def test_logout_without_auth_returns_401(client):
     logout_response = await client.post("/auth/logout")
     assert logout_response.status_code == 401, logout_response.text
+
+@pytest.mark.parametrize("field, value", [
+    ("login", "a"),
+    ("login", "f" * 52),
+    ("password", "a"),
+    ("email", f"{'a' * 256}@mail.ru"),
+    ("email", "a" * 20)
+])
+async def test_register_with_invalid_data_returns_422(client, field, value):
+    payload = {
+        "login": "test_user",
+        "password": "strongpassword123",
+        "email": "sobaka@mail.ru"
+    }
+
+    payload[field] = value
+    response = await client.post("/auth/register", json=payload)
+    assert response.status_code == 422, response.text
