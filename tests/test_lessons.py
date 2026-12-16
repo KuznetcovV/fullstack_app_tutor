@@ -1,4 +1,4 @@
-from datetime import time
+from datetime import time, timedelta
 
 import pytest
 from app.core.time import today
@@ -535,3 +535,103 @@ async def test_update_lesson_with_null_required_field_returns_422(field, teacher
     })
 
     assert response.status_code == 422, response.text
+
+
+async def test_get_today_lessons_excludes_cancelled_lesson(created_solo_student, teacher_client):
+    student_id = created_solo_student["id"]
+    today_const = today()
+    today_weekday = today_const.weekday()
+
+    lesson_post_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": today_weekday,
+        "time_start": "12:00:00",
+        "time_end": "13:00:00"
+    })
+
+    assert lesson_post_response.status_code == 201, lesson_post_response.text
+
+    body = lesson_post_response.json()
+    lesson_id = body["id"]
+
+    cancelled_lesson_post_response = await teacher_client.post("/cancelled-lessons/", json={
+        "lesson_id": lesson_id,
+        "lesson_date": today_const.isoformat()
+    })
+
+    assert cancelled_lesson_post_response.status_code == 201, cancelled_lesson_post_response.text
+
+    get_today_response = await teacher_client.get("/lessons/today")
+    assert get_today_response.status_code == 200, get_today_response.text
+    assert get_today_response.json() == []
+
+async def test_get_today_lessons_ignores_cancellation_on_another_date(created_solo_student, teacher_client):
+    student_id = created_solo_student["id"]
+    today_const = today()
+    today_weekday = today_const.weekday()
+
+    lesson_post_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": today_weekday,
+        "time_start": "12:00:00",
+        "time_end": "13:00:00"
+    })
+
+    assert lesson_post_response.status_code == 201, lesson_post_response.text
+
+    body = lesson_post_response.json()
+    lesson_id = body["id"]
+
+    cancelled_lesson_post_response = await teacher_client.post("/cancelled-lessons/", json={
+        "lesson_id": lesson_id,
+        "lesson_date": (today_const + timedelta(days=7)).isoformat()
+    })
+
+    assert cancelled_lesson_post_response.status_code == 201, cancelled_lesson_post_response.text
+
+    get_today_response = await teacher_client.get("/lessons/today")
+    assert get_today_response.status_code == 200, get_today_response.text
+    get_body = get_today_response.json()
+    assert len(get_body) == 1
+    assert get_body[0]["id"] == lesson_id
+
+async def test_get_today_lessons_returns_only_non_cancelled_lessons(created_solo_student, teacher_client):
+    student_id = created_solo_student["id"]
+    today_const = today()
+    today_weekday = today_const.weekday()
+
+    first_lesson_post_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": today_weekday,
+        "time_start": "12:00:00",
+        "time_end": "13:00:00"
+    })
+
+    second_lesson_post_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": today_weekday,
+        "time_start": "13:00:00",
+        "time_end": "14:00:00"
+    })
+
+    assert first_lesson_post_response.status_code == 201, first_lesson_post_response.text
+    assert second_lesson_post_response.status_code == 201, second_lesson_post_response.text
+
+    first_post_body = first_lesson_post_response.json()
+    first_lesson_id = first_post_body["id"]
+
+    second_post_body = second_lesson_post_response.json()
+    second_lesson_id = second_post_body["id"]
+
+    cancelled_lesson_post_response = await teacher_client.post("/cancelled-lessons/", json={
+        "lesson_id": first_lesson_id,
+        "lesson_date": today_const.isoformat()
+    })
+
+    assert cancelled_lesson_post_response.status_code == 201, cancelled_lesson_post_response.text
+
+    get_today_response = await teacher_client.get("/lessons/today")
+    assert get_today_response.status_code == 200, get_today_response.text
+    get_body = get_today_response.json()
+    assert len(get_body) == 1
+    assert get_body[0]["id"] == second_lesson_id

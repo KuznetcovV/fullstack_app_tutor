@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.models.lesson import Lesson
+from app.models.lesson import Lesson, CancelledLesson
 from app.schemas.lesson import LessonCreate, LessonUpdate
 from app.core.time import today
 from app.services.helpers.lessons import get_lesson_or_404
@@ -32,9 +32,13 @@ async def get_lesson_by_id_service(db: AsyncSession, lesson_id: int) -> Lesson |
 #Получение сегодняшних уроков
 async def get_today_lesson_service(db: AsyncSession) -> list[Lesson]:
 
-    today_weekday = today().weekday()
-    result = await db.execute(select(Lesson).where(Lesson.day == today_weekday).order_by(Lesson.time_start, Lesson.id))
-    lessons = result.scalars().all()
+    today_const = today()
+
+    today_weekday = today_const.weekday()
+    today_cancelled_lessons = select(CancelledLesson.lesson_id).where(CancelledLesson.lesson_date == today_const)
+    today_lessons = await db.execute(select(Lesson).where(Lesson.day == today_weekday, Lesson.id.not_in(today_cancelled_lessons)).order_by(Lesson.time_start, Lesson.id))
+
+    lessons = today_lessons.scalars().all()
     
     return lessons
 
