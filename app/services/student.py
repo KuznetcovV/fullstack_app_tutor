@@ -18,7 +18,7 @@ from app.exceptions.subscription import (
     SubscriptionsForStudentNotFound
     )
 
-from app.services.helpers.students import get_student_or_404
+from app.services.helpers.students import check_student_duplicate, get_student_or_404
 
 #Получение
 #Получение учеников с опциональными фильтрами по классу и активности
@@ -128,25 +128,14 @@ async def get_subscriptions_for_student_service(db: AsyncSession, student_id: in
 #Создание ученика
 async def create_student_service(db: AsyncSession, data: StudentCreate) -> Student:
 
-    query = (
-        select(Student)
-        .where(
-            Student.first_name == data.first_name,
-            Student.last_name == data.last_name,
-        )
-    )
-
-    if data.phone is not None:
-        query = query.where(Student.phone == data.phone)
-
-    result = await db.execute(query)
-
-    existing = result.scalars().first()
-
-    if existing:
-        raise StudentAlreadyExists()
+    await check_student_duplicate(db=db,
+                            first_name=data.first_name,
+                            last_name=data.last_name,
+                            phone=data.phone)
 
     student = Student(**data.model_dump())
+
+
 
     db.add(student)
     await db.commit()
@@ -159,11 +148,21 @@ async def create_student_service(db: AsyncSession, data: StudentCreate) -> Stude
 async def update_student_service(db: AsyncSession, 
                            student_id: int, 
                            data: StudentUpdate,
-                           ) -> Student | None:
+                           ) -> Student:
     
     student = await get_student_or_404(db=db, student_id=student_id)
     
     update_data = data.model_dump(exclude_unset=True)
+
+    first_name = update_data.get("first_name", student.first_name)
+    last_name = update_data.get("last_name", student.last_name)
+    phone = update_data.get("phone", student.phone)
+
+    await check_student_duplicate(db=db,
+                                  first_name=first_name,
+                                  last_name=last_name,
+                                  phone=phone,
+                                  exclude_student_id=student_id)
 
     for field, value in update_data.items():
         setattr(student, field, value)

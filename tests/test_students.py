@@ -400,3 +400,139 @@ async def test_update_student_with_null_required_field_returns_422(field, teache
     })
 
     assert response.status_code == 422, response.text
+
+async def test_update_student_rejects_duplicate_name(teacher_client):
+    first_student = await teacher_client.post("/students/", json={
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133520",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    assert first_student.status_code == 201, first_student.text
+
+    first_student_body = first_student.json()
+        
+    second_student = await teacher_client.post("/students/", json={
+        "first_name": "Стас",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133520",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    second_student_body = second_student.json()
+
+    assert second_student.status_code == 201, second_student.text
+
+    patch_response = await teacher_client.patch(f"/students/{second_student_body["id"]}", json={
+        "first_name": first_student_body["first_name"]
+    })
+
+    assert patch_response.status_code == 409, patch_response.text
+
+async def test_update_student_rejects_duplicate_phone(teacher_client):
+    first_student = await teacher_client.post("/students/", json={
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133520",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    assert first_student.status_code == 201, first_student.text
+
+    first_student_body = first_student.json()
+        
+    second_student = await teacher_client.post("/students/", json={
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    second_student_body = second_student.json()
+
+    assert second_student.status_code == 201, second_student.text
+
+    patch_response = await teacher_client.patch(f"/students/{second_student_body["id"]}", json={
+        "phone": first_student_body["phone"]
+    })
+
+    assert patch_response.status_code == 409, patch_response.text
+
+async def test_update_student_does_not_conflict_with_itself(teacher_client):
+    first_student = await teacher_client.post("/students/", json={
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133520",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    assert first_student.status_code == 201, first_student.text
+    
+    first_student_body = first_student.json()
+
+    patch_response = await teacher_client.patch(f"/students/{first_student_body["id"]}", json={
+            "notes": "Плохо понимает дроби"
+        })
+
+    assert patch_response.status_code == 200, patch_response.text
+    assert patch_response.json()["notes"] == "Плохо понимает дроби"
+
+async def test_update_student_allows_same_name_with_different_phone(teacher_client):
+    first_student = await teacher_client.post("/students/", json={
+        "first_name": "Иван",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133520",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    assert first_student.status_code == 201, first_student.text
+
+    first_student_body = first_student.json()
+        
+    second_student = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True
+    })
+
+    second_student_body = second_student.json()
+    
+    assert second_student.status_code == 201, second_student.text
+
+    patch_response = await teacher_client.patch(f"/students/{second_student_body["id"]}", json={
+        "first_name": first_student_body["first_name"]
+    })
+
+    assert patch_response.status_code == 200, patch_response.text
+    assert patch_response.json()["first_name"] == first_student_body["first_name"]
+    assert patch_response.json()["phone"] == second_student_body["phone"]
