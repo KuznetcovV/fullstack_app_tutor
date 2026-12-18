@@ -536,3 +536,110 @@ async def test_update_student_allows_same_name_with_different_phone(teacher_clie
     assert patch_response.status_code == 200, patch_response.text
     assert patch_response.json()["first_name"] == first_student_body["first_name"]
     assert patch_response.json()["phone"] == second_student_body["phone"]
+
+@pytest.mark.parametrize('phone, expected_phone', [
+    ('89991234567', '+79991234567'),
+    ('+79991234567', '+79991234567'),
+    ('8 (999) 123-45-67', '+79991234567'),
+    ('+7 999 123 45 67', '+79991234567'),
+    ('9991234567', '+79991234567'),
+    ('+1 (202) 555-0123', '+12025550123'),
+    (None, None)
+    ])
+async def test_create_student_normalizes_phone_number(teacher_client, phone, expected_phone):
+    response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": phone,
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert response.status_code == 201, response.text
+    assert response.json()["phone"] == expected_phone
+
+async def test_create_student_normalizes_parent_phone_number(teacher_client):
+    response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "89969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert response.status_code == 201, response.text
+    assert response.json()["parent_phone"] == "+79992223344"
+
+@pytest.mark.parametrize('phone', [
+    "asd",
+    "123",
+    "+999123456789",
+    "89991234567890",
+    ""
+])
+async def test_create_student_rejects_invalid_phone_number(teacher_client, phone):
+    response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": phone,
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert response.status_code == 422, response.text
+
+async def test_create_student_rejects_duplicate_with_different_phone_format(teacher_client):
+    response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert response.status_code == 201, response.text
+
+    second_response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "89969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert second_response.status_code == 409, response.text
+
+async def test_update_student_normalizes_phone_number(teacher_client):
+    response = await teacher_client.post("/students/", json={
+        "first_name": "Стасик",
+        "last_name": "Петров",
+        "number_of_class": 9,
+        "phone": "+79969133521",
+        "parent_name": "Алексей Петров",
+        "parent_phone": "89992223344",
+        "notes": "Хорошо понимает дроби",
+        "is_active": True 
+    })
+
+    assert response.status_code == 201, response.text
+
+    patch_response = await teacher_client.patch(f"/students/{response.json()["id"]}", json={
+        "phone": "89969133522"
+    })
+    assert patch_response.status_code == 200, patch_response.text
+    assert patch_response.json()["phone"] == "+79969133522"

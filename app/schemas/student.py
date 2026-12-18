@@ -1,5 +1,20 @@
 from pydantic import BaseModel, field_validator, ConfigDict, model_validator
 from app.schemas.base_schemas import BaseSchema
+import phonenumbers
+
+def normalize_phone_number(value: str | None) -> str | None:
+    if value is None:
+        return value
+
+    try:
+        phone_number = phonenumbers.parse(value, "RU")
+    except phonenumbers.NumberParseException:
+        raise ValueError("Указан некорректный номер")
+
+    check = phonenumbers.is_valid_number(phone_number)
+    if check:
+        return phonenumbers.format_number(phone_number, phonenumbers.PhoneNumberFormat.E164)
+    raise ValueError("Указан некорректный номер")
 
 class StudentCreate(BaseSchema):
     first_name: str
@@ -49,23 +64,8 @@ class StudentCreate(BaseSchema):
     @field_validator("phone", "parent_phone")
     @classmethod
     def validate_phone(cls, value: str | None):
-        if value is None:
-            return value
-        
-        if value.startswith("+7"):
-            digits = value[1:]
-        elif value.startswith("8"):
-            digits = value
-        else:
-            raise ValueError("Телефон должен начинаться с +7 или 8")
+        return normalize_phone_number(value)
 
-        if not digits.isdigit():
-            raise ValueError("Телефон должен содержать только цифры")
-
-        if len(digits) != 11:
-            raise ValueError("Телефон должен содержать 11 цифр")
-
-        return value
     
     @field_validator("notes")
     @classmethod
@@ -148,25 +148,7 @@ class StudentUpdate(BaseSchema):
     @field_validator("phone", "parent_phone")
     @classmethod
     def validate_phone(cls, value: str | None):
-        if value is None:
-            return value
-        
-        value = value.strip()
-        
-        if value.startswith("+7"):
-            digits = value[1:]
-        elif value.startswith("8"):
-            digits = value
-        else:
-            raise ValueError("Телефон должен начинаться с +7 или 8")
-
-        if not digits.isdigit():
-            raise ValueError("Телефон должен содержать только цифры")
-
-        if len(digits) != 11:
-            raise ValueError("Телефон должен содержать 11 цифр")
-
-        return value
+        return normalize_phone_number(value)
     
     @field_validator("notes")
     @classmethod
