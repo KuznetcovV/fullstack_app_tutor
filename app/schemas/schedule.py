@@ -5,7 +5,8 @@ from enum import StrEnum
 class LessonStatus(StrEnum):
     SCHEDULED = "scheduled"
     CANCELLED = "cancelled"
-    TRANSFERRED = "transferred"
+    TRANSFERRED_FROM = "transferred_from"
+    TRANSFERRED_TO = "transferred_to"
 
 class ScheduleResponse(BaseModel):
     lesson_id: int

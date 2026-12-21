@@ -31,3 +31,15 @@ class CancelledLessonNotFound(AppException):
 class CancelledLessonHasLessonLog(AppException):
     status_code = 409 
     detail = "Нельзя отменить занятие, по которому уже есть запись о проведении."
+
+class TransferredLessonHasLessonLog(AppException):
+    status_code = 409 
+    detail = "Нельзя перенести занятие, по которому уже есть запись о проведении."
+
+class LessonAlreadyTransferred(AppException):
+    status_code = 409
+    detail = "Это занятие уже перенесено на указанную дату и время."
+
+class LessonTransferNoChanges(AppException):
+    status_code = 422
+    detail = "Новая дата и время занятия совпадают с исходным."
