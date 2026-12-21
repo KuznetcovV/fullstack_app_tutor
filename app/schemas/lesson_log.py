@@ -104,4 +104,3 @@ class LessonLogUpdate(BaseSchema):
                     raise ValueError(f"Поле {str_field} нельзя обнулить")
 
         return self
-

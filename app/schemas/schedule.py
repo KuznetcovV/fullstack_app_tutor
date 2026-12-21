@@ -1,5 +1,11 @@
 from pydantic import BaseModel
 from datetime import time, date
+from enum import StrEnum
+
+class LessonStatus(StrEnum):
+    SCHEDULED = "scheduled"
+    CANCELLED = "cancelled"
+    TRANSFERRED = "transferred"
 
 class ScheduleResponse(BaseModel):
     lesson_id: int
@@ -7,3 +13,7 @@ class ScheduleResponse(BaseModel):
     time_start: time
     time_end: time
     lesson_date: date
+    status: LessonStatus
+    old_date: date | None = None
+    new_date: date | None = None
+    transfer_id: int | None = None
