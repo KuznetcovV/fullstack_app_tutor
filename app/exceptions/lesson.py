@@ -38,7 +38,7 @@ class TransferredLessonHasLessonLog(AppException):
 
 class LessonAlreadyTransferred(AppException):
     status_code = 409
-    detail = "Это занятие уже перенесено на указанную дату и время."
+    detail = "Это занятие уже перенесено."
 
 class LessonTransferNoChanges(AppException):
     status_code = 422

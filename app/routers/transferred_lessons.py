@@ -15,4 +15,4 @@ router = APIRouter(prefix="/transferred-lessons", tags=["Записи о пер�
 async def create_transferred_lesson(transferred_lesson: TransferredLessonCreate,
                                   db: AsyncSession = Depends(get_db)) -> TransferredLessonResponse:
     
-    return await create_transferred_lesson_service(db=db, cancelled_lesson=transferred_lesson)
+    return await create_transferred_lesson_service(db=db, transferred_lesson=transferred_lesson)
