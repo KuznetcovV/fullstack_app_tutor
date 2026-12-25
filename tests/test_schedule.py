@@ -1,4 +1,4 @@
-
+from app.schemas.schedule import LessonStatus
 
 async def test_schedule_for_one_day_returns_lesson_of_that_weekday(teacher_client, created_solo_student):
 
@@ -20,6 +20,7 @@ async def test_schedule_for_one_day_returns_lesson_of_that_weekday(teacher_clien
     assert first_lesson["lesson_id"] == post_response.json()["id"], response.text
     assert first_lesson["time_start"] == "12:00:00", response.text
     assert first_lesson["time_end"] == "13:00:00", response.text
+    assert first_lesson["status"] == LessonStatus.SCHEDULED
 
 
 async def test_schedule_for_one_day_returns_empty_list_when_no_lesson_on_that_weekday(teacher_client, created_solo_student):
@@ -205,7 +206,7 @@ async def test_schedule_without_auth_returns_401(client):
 
     assert response.status_code == 401
 
-async def test_schedule_excludes_cancelled_lesson_on_its_date(teacher_client, created_solo_student_and_many_lessons):
+async def test_schedule_returns_cancelled_lesson(teacher_client, created_solo_student_and_many_lessons):
 
     first_lesson_id = created_solo_student_and_many_lessons[0]["id"]
     second_lesson_id = created_solo_student_and_many_lessons[1]["id"]
@@ -236,9 +237,14 @@ async def test_schedule_excludes_cancelled_lesson_on_its_date(teacher_client, cr
 
     assert second_get_response.status_code == 200, second_get_response.text
     body = second_get_response.json()
-    assert len(body) == 2, second_get_response.text
-    assert body[0]["lesson_id"] == second_lesson_id
-    assert body[1]["lesson_id"] == third_lesson_id
+    assert len(body) == 3, second_get_response.text
+    assert body[0]["lesson_id"] == first_lesson_id
+    assert body[1]["lesson_id"] == second_lesson_id
+    assert body[2]["lesson_id"] == third_lesson_id
+
+    assert body[0]["status"] == LessonStatus.CANCELLED
+    assert body[1]["status"] == LessonStatus.SCHEDULED
+    assert body[2]["status"] == LessonStatus.SCHEDULED
 
 async def test_schedule_keeps_cancelled_lesson_on_other_weeks(teacher_client, created_lessons_and_cancelled_lessons):
     cancelled_lessons = created_lessons_and_cancelled_lessons
@@ -253,13 +259,30 @@ async def test_schedule_keeps_cancelled_lesson_on_other_weeks(teacher_client, cr
     assert response.status_code == 200, response.text
     body = response.json()
 
-    assert len(body) == 3
+    assert len(body) == 6
     assert body[0]["lesson_id"] == first_lesson_id, response.text
-    assert body[0]["lesson_date"] == "2026-10-27", response.text
+    assert body[0]["lesson_date"] == "2026-10-20", response.text
+    assert body[0]["status"] == LessonStatus.CANCELLED
+
     assert body[1]["lesson_id"] == second_lesson_id, response.text
-    assert body[1]["lesson_date"] == "2026-10-29", response.text
+    assert body[1]["lesson_date"] == "2026-10-22", response.text
+    assert body[1]["status"] == LessonStatus.CANCELLED
+
     assert body[2]["lesson_id"] == third_lesson_id, response.text
-    assert body[2]["lesson_date"] == "2026-10-31", response.text
+    assert body[2]["lesson_date"] == "2026-10-24", response.text
+    assert body[2]["status"] == LessonStatus.CANCELLED
+
+    assert body[3]["lesson_id"] == first_lesson_id, response.text
+    assert body[3]["lesson_date"] == "2026-10-27", response.text
+    assert body[3]["status"] == LessonStatus.SCHEDULED
+
+    assert body[4]["lesson_id"] == second_lesson_id, response.text
+    assert body[4]["lesson_date"] == "2026-10-29", response.text
+    assert body[4]["status"] == LessonStatus.SCHEDULED
+
+    assert body[5]["lesson_id"] == third_lesson_id, response.text
+    assert body[5]["lesson_date"] == "2026-10-31", response.text
+    assert body[5]["status"] == LessonStatus.SCHEDULED
 
 async def test_schedule_cancelled_lesson_does_not_affect_other_lessons_same_day(teacher_client, created_solo_student_and_lesson):    
     lesson = created_solo_student_and_lesson
@@ -295,12 +318,15 @@ async def test_schedule_cancelled_lesson_does_not_affect_other_lessons_same_day(
         })
 
     assert second_get_response.status_code == 200, second_get_response.text
-    assert len(second_get_response.json()) == 1
+    assert len(second_get_response.json()) == 2
 
     get_body = second_get_response.json()
     assert get_body[0]["lesson_id"] == lesson_id
     assert get_body[0]["time_start"] == lesson["time_start"]
     assert get_body[0]["time_end"] == lesson["time_end"]
+    assert get_body[0]["status"] == LessonStatus.SCHEDULED
+
+    assert get_body[1]["status"] == LessonStatus.CANCELLED
 
 async def test_schedule_cancelled_lesson_outside_range_is_ignored(teacher_client, created_solo_student_and_many_lessons):
     lessons = created_solo_student_and_many_lessons
@@ -323,5 +349,196 @@ async def test_schedule_cancelled_lesson_outside_range_is_ignored(teacher_client
     body = get_response.json()
     assert len(body) == 3, get_response.text
     assert body[0]["lesson_id"] == first_lesson["id"]
+    assert body[0]["status"] == LessonStatus.SCHEDULED
     assert body[1]["lesson_id"] == second_lesson["id"]
+    assert body[1]["status"] == LessonStatus.SCHEDULED
     assert body[2]["lesson_id"] == third_lesson["id"]
+    assert body[2]["status"] == LessonStatus.SCHEDULED
+
+async def test_schedule_returns_transferred_from_lesson(created_solo_student_and_lesson, teacher_client):
+    lesson_id = created_solo_student_and_lesson["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-24",
+        "new_time_start": "13:00:00",
+        "new_time_end": "14:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+    
+
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-22", "date_to": "2026-12-23"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 1
+
+    lesson = schedule_body[0]
+    
+    assert lesson["status"] == LessonStatus.TRANSFERRED_FROM
+    assert lesson["lesson_id"] == lesson_id
+    assert lesson["lesson_date"] == "2026-12-22"
+    assert lesson["old_date"] == "2026-12-22"
+    assert lesson["time_start"] == "12:00:00"
+    assert lesson["time_end"] == "13:00:00"
+
+async def test_schedule_returns_transferred_to_lesson(created_solo_student_and_lesson, teacher_client):
+    lesson_id = created_solo_student_and_lesson["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-24",
+        "new_time_start": "13:00:00",
+        "new_time_end": "14:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-23", "date_to": "2026-12-24"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 1
+
+    lesson = schedule_body[0]
+
+    assert transfer_response.json()["id"] == lesson["transfer_id"]
+
+    assert lesson["status"] == LessonStatus.TRANSFERRED_TO
+    assert lesson["lesson_id"] == lesson_id
+    assert lesson["lesson_date"] == "2026-12-24"
+    assert lesson["old_date"] == "2026-12-22"
+    assert lesson["new_date"] == "2026-12-24"
+    assert lesson["time_start"] == "13:00:00"
+    assert lesson["time_end"] == "14:00:00"
+
+async def test_schedule_returns_both_transfer_entries_on_same_date(created_solo_student_and_lesson, teacher_client):
+    lesson_id = created_solo_student_and_lesson["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-22",
+        "new_time_start": "13:00:00",
+        "new_time_end": "14:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-22", "date_to": "2026-12-22"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 2, schedule_response.text
+
+    first_lesson, second_lesson = schedule_body[0], schedule_body[1]
+
+    assert transfer_response.json()["id"] == first_lesson["transfer_id"]
+    assert transfer_response.json()["id"] == second_lesson["transfer_id"]
+
+    assert first_lesson["status"] == LessonStatus.TRANSFERRED_FROM, schedule_response.text
+    assert first_lesson["lesson_id"] == lesson_id, schedule_response.text
+    assert first_lesson["lesson_date"] == "2026-12-22", schedule_response.text
+    assert first_lesson["old_date"] == "2026-12-22", schedule_response.text
+    assert first_lesson["new_date"] == "2026-12-22", schedule_response.text
+    assert first_lesson["time_start"] == "12:00:00", schedule_response.text
+    assert first_lesson["time_end"] == "13:00:00", schedule_response.text
+
+    assert second_lesson["status"] == LessonStatus.TRANSFERRED_TO, schedule_response.text
+    assert second_lesson["lesson_id"] == lesson_id, schedule_response.text
+    assert second_lesson["lesson_date"] == "2026-12-22", schedule_response.text
+    assert second_lesson["old_date"] == "2026-12-22", schedule_response.text
+    assert second_lesson["new_date"] == "2026-12-22", schedule_response.text
+    assert second_lesson["time_start"] == "13:00:00", schedule_response.text
+    assert second_lesson["time_end"] == "14:00:00", schedule_response.text
+
+async def test_schedule_returns_both_transfer_entries_in_date_range(created_solo_student_and_lesson, teacher_client):
+    lesson_id = created_solo_student_and_lesson["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-24",
+        "new_time_start": "13:00:00",
+        "new_time_end": "14:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-22", "date_to": "2026-12-24"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 2, schedule_response.text
+
+    first_lesson, second_lesson = schedule_body[0], schedule_body[1]
+
+    assert transfer_response.json()["id"] == second_lesson["transfer_id"]
+
+    assert first_lesson["status"] == LessonStatus.TRANSFERRED_FROM, schedule_response.text
+    assert first_lesson["lesson_id"] == lesson_id, schedule_response.text
+    assert first_lesson["lesson_date"] == "2026-12-22", schedule_response.text
+    assert first_lesson["old_date"] == "2026-12-22", schedule_response.text
+    assert first_lesson["new_date"] == "2026-12-24", schedule_response.text
+    assert first_lesson["time_start"] == "12:00:00", schedule_response.text
+    assert first_lesson["time_end"] == "13:00:00", schedule_response.text
+
+    assert second_lesson["status"] == LessonStatus.TRANSFERRED_TO, schedule_response.text
+    assert second_lesson["lesson_id"] == lesson_id, schedule_response.text
+    assert second_lesson["lesson_date"] == "2026-12-24", schedule_response.text
+    assert second_lesson["old_date"] == "2026-12-22", schedule_response.text
+    assert second_lesson["new_date"] == "2026-12-24", schedule_response.text
+    assert second_lesson["time_start"] == "13:00:00", schedule_response.text
+    assert second_lesson["time_end"] == "14:00:00", schedule_response.text
+
+async def test_schedule_returns_lessons_with_different_statuses(created_solo_student_and_lesson, teacher_client):
+    lesson_id = created_solo_student_and_lesson["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-24",
+        "new_time_start": "13:00:00",
+        "new_time_end": "14:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+
+    cancel_response = await teacher_client.post("/cancelled-lessons/", json={
+        "lesson_id": lesson_id,
+        "lesson_date": "2026-12-29"
+    })
+
+    assert cancel_response.status_code == 201, cancel_response.text
+
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-14", "date_to": "2026-12-30"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 4, schedule_response.text
+
+    first_lesson, second_lesson = schedule_body[0], schedule_body[1]
+    third_lesson, fourth_lesson = schedule_body[2], schedule_body[3]
+
+    assert first_lesson["status"] == LessonStatus.SCHEDULED, schedule_response.text
+    assert second_lesson["status"] == LessonStatus.TRANSFERRED_FROM, schedule_response.text
+    assert third_lesson["status"] == LessonStatus.TRANSFERRED_TO, schedule_response.text
+    assert fourth_lesson["status"] == LessonStatus.CANCELLED, schedule_response.text
+
+async def test_schedule_sorts_transferred_and_scheduled_lessons(created_solo_student_and_many_lessons, teacher_client):
+    lesson_for_transfer_id = created_solo_student_and_many_lessons[0]["id"]
+    transfer_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": lesson_for_transfer_id,
+        "old_date": "2026-12-22",
+        "new_date": "2026-12-24",
+        "new_time_start": "11:00:00",
+        "new_time_end": "12:00:00"
+    })
+
+    assert transfer_response.status_code == 201, transfer_response.text
+
+    schedule_response = await teacher_client.get("/schedule/", params={"date_from": "2026-12-24", "date_to": "2026-12-24"})
+    assert schedule_response.status_code == 200, schedule_response.text
+
+    schedule_body = schedule_response.json()
+    assert len(schedule_body) == 2, schedule_response.text
+
+    first_lesson, second_lesson = schedule_body[0], schedule_body[1]
+
+    assert first_lesson["status"] == LessonStatus.TRANSFERRED_TO, schedule_response.text
+    assert second_lesson["status"] == LessonStatus.SCHEDULED, schedule_response.text
