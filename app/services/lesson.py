@@ -1,14 +1,16 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.models.lesson import Lesson, CancelledLesson
+from app.models.lesson import Lesson
 from app.schemas.lesson import LessonCreate, LessonUpdate
 from app.core.time import today
+from app.schemas.schedule import ScheduleResponse
 from app.services.helpers.lessons import get_lesson_or_404
 from app.services.helpers.students import get_student_or_404
 from app.exceptions.lesson import (
     LessonTimeIntersection,
     InvalidLessonTimeInterval
 )
+from app.services.schedule import get_schedule_service
 
 #Получение
 #Получение уроков с возможным фильтром по дню недели
@@ -30,15 +32,10 @@ async def get_lesson_by_id_service(db: AsyncSession, lesson_id: int) -> Lesson |
     return await get_lesson_or_404(db=db, lesson_id=lesson_id)
 
 #Получение сегодняшних уроков
-async def get_today_lesson_service(db: AsyncSession) -> list[Lesson]:
+async def get_today_lesson_service(db: AsyncSession) -> list[ScheduleResponse]:
 
     today_const = today()
-
-    today_weekday = today_const.weekday()
-    today_cancelled_lessons = select(CancelledLesson.lesson_id).where(CancelledLesson.lesson_date == today_const)
-    today_lessons = await db.execute(select(Lesson).where(Lesson.day == today_weekday, Lesson.id.not_in(today_cancelled_lessons)).order_by(Lesson.time_start, Lesson.id))
-
-    lessons = today_lessons.scalars().all()
+    lessons = await get_schedule_service(db=db, date_from=today_const, date_to=today_const)
     
     return lessons
 

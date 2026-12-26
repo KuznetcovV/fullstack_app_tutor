@@ -2,6 +2,7 @@ from pydantic import BaseModel, model_validator, field_validator, ConfigDict
 from datetime import time
 from app.schemas.base_schemas import BaseSchema
 
+
 class LessonCreate(BaseSchema):
     student_id: int
     day: int
@@ -26,7 +27,6 @@ class LessonCreate(BaseSchema):
         return self
 
 
-
 class LessonResponse(BaseModel):
     id: int
     student_id: int
@@ -39,6 +39,7 @@ class LessonResponse(BaseModel):
     )
 
 class LessonUpdate(BaseSchema):
+
     student_id: int | None = None
     day: int | None = None
     time_start: time | None = None

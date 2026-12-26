@@ -1,6 +1,7 @@
 import os
 from dotenv import load_dotenv
 from zoneinfo import ZoneInfo
+from datetime import time
 
 load_dotenv()
 
@@ -34,3 +35,6 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(
 REFRESH_TOKEN_EXPIRE_DAYS = int(
     os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", 30)
 )
+
+WORK_DAY_START = time(hour=9)
+WORK_DAY_END = time(hour=22)
