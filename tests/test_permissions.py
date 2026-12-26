@@ -28,6 +28,8 @@ CRM_ENDPOINTS = [
     ('get', '/cancelled-lessons/'),
     ('post', '/cancelled-lessons/'),
     ('delete', '/cancelled-lessons/1'),
+    ('post', '/transferred-lessons/'),
+    ('get', '/schedule/free-slots?date_from=2026-12-26'),
     ]
 
 

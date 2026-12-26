@@ -2,6 +2,7 @@ from datetime import time, timedelta
 
 import pytest
 from app.core.time import today
+from app.schemas.schedule import LessonStatus
 
 #Успешное создание занятия
 async def test_create_lesson(created_solo_student, teacher_client):
@@ -250,7 +251,8 @@ async def test_get_lessons_without_auth_returns_401(client):
 
 #Возвращает только уроки с сегодняшним днём недели (день берём из того же today(), что использует сервис)
 async def test_get_today_lessons_returns_todays_lessons(teacher_client, created_solo_student):
-    today_weekday = today().weekday()
+    today_const = today()
+    today_weekday = today_const.weekday()
 
     response = await teacher_client.post("/lessons/", json={
         "student_id": created_solo_student["id"],
@@ -267,7 +269,9 @@ async def test_get_today_lessons_returns_todays_lessons(teacher_client, created_
     body = get_response.json()
 
     assert len(body) == 1
-    assert body[0]["day"] == today_weekday
+    assert body[0]["status"] == LessonStatus.SCHEDULED
+    assert body[0]["lesson_id"] == response.json()["id"]
+    assert body[0]["lesson_date"] == today_const.isoformat()
 
 #Уроков на сегодня нет -> пустой список
 async def test_get_today_empty_list_lessons(teacher_client):
@@ -537,7 +541,7 @@ async def test_update_lesson_with_null_required_field_returns_422(field, teacher
     assert response.status_code == 422, response.text
 
 
-async def test_get_today_lessons_excludes_cancelled_lesson(created_solo_student, teacher_client):
+async def test_get_today_lessons_returns_cancelled_lesson(created_solo_student, teacher_client):
     student_id = created_solo_student["id"]
     today_const = today()
     today_weekday = today_const.weekday()
@@ -563,7 +567,10 @@ async def test_get_today_lessons_excludes_cancelled_lesson(created_solo_student,
 
     get_today_response = await teacher_client.get("/lessons/today")
     assert get_today_response.status_code == 200, get_today_response.text
-    assert get_today_response.json() == []
+    get_body = get_today_response.json()
+    assert len(get_body) == 1
+    assert get_body[0]["lesson_id"] == cancelled_lesson_post_response.json()["lesson_id"]
+    assert get_body[0]["status"] == LessonStatus.CANCELLED
 
 async def test_get_today_lessons_ignores_cancellation_on_another_date(created_solo_student, teacher_client):
     student_id = created_solo_student["id"]
@@ -593,9 +600,10 @@ async def test_get_today_lessons_ignores_cancellation_on_another_date(created_so
     assert get_today_response.status_code == 200, get_today_response.text
     get_body = get_today_response.json()
     assert len(get_body) == 1
-    assert get_body[0]["id"] == lesson_id
+    assert get_body[0]["lesson_id"] == lesson_id
+    assert get_body[0]["status"] == LessonStatus.SCHEDULED
 
-async def test_get_today_lessons_returns_only_non_cancelled_lessons(created_solo_student, teacher_client):
+async def test_get_today_lessons_returns_scheduled_and_cancelled_lessons(created_solo_student, teacher_client):
     student_id = created_solo_student["id"]
     today_const = today()
     today_weekday = today_const.weekday()
@@ -633,5 +641,80 @@ async def test_get_today_lessons_returns_only_non_cancelled_lessons(created_solo
     get_today_response = await teacher_client.get("/lessons/today")
     assert get_today_response.status_code == 200, get_today_response.text
     get_body = get_today_response.json()
+    assert len(get_body) == 2
+
+    assert get_body[0]["lesson_id"] == first_lesson_id
+    assert get_body[0]["status"] == LessonStatus.CANCELLED
+
+    assert get_body[1]["lesson_id"] == second_lesson_id
+    assert get_body[1]["status"] == LessonStatus.SCHEDULED
+
+async def test_get_today_lessons_returns_transferred_from_lesson(created_solo_student, teacher_client):
+    student_id = created_solo_student["id"]
+
+    today_const = today()
+    today_weekday = today_const.weekday()
+
+    post_lesson_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": today_weekday,
+        "time_start": "12:00:00",
+        "time_end": "13:00:00"
+    })
+
+    assert post_lesson_response.status_code == 201, post_lesson_response.text
+
+    transfer_lesson_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": post_lesson_response.json()["id"],
+        "old_date": today_const.isoformat(),
+        "new_date": (today_const + timedelta(days=1)).isoformat(),
+        "new_time_start": "12:00:00",
+        "new_time_end": "13:00:00"
+    })
+
+    assert transfer_lesson_response.status_code == 201, transfer_lesson_response.text
+
+    get_today_response = await teacher_client.get("/lessons/today")
+    assert get_today_response.status_code == 200, get_today_response.text
+
+    get_body = get_today_response.json()
+
     assert len(get_body) == 1
-    assert get_body[0]["id"] == second_lesson_id
+    assert get_body[0]["lesson_id"] == post_lesson_response.json()["id"]
+    assert get_body[0]["status"] == LessonStatus.TRANSFERRED_FROM
+
+async def test_get_today_lessons_returns_transferred_to_lesson(created_solo_student, teacher_client):
+    student_id = created_solo_student["id"]
+
+    today_const = today()
+
+    tomorrow_const = today_const + timedelta(days=1)
+    tomorrow_weekday = tomorrow_const.weekday()
+
+    post_lesson_response = await teacher_client.post("/lessons/", json={
+        "student_id": student_id,
+        "day": tomorrow_weekday,
+        "time_start": "12:00:00",
+        "time_end": "13:00:00"
+    })
+
+    assert post_lesson_response.status_code == 201, post_lesson_response.text
+
+    transfer_lesson_response = await teacher_client.post("/transferred-lessons/", json={
+        "lesson_id": post_lesson_response.json()["id"],
+        "old_date": tomorrow_const.isoformat(),
+        "new_date": today_const.isoformat(),
+        "new_time_start": "12:00:00",
+        "new_time_end": "13:00:00"
+    })
+
+    assert transfer_lesson_response.status_code == 201, transfer_lesson_response.text
+
+    get_today_response = await teacher_client.get("/lessons/today")
+    assert get_today_response.status_code == 200, get_today_response.text
+
+    get_body = get_today_response.json()
+
+    assert len(get_body) == 1
+    assert get_body[0]["lesson_id"] == post_lesson_response.json()["id"]
+    assert get_body[0]["status"] == LessonStatus.TRANSFERRED_TO

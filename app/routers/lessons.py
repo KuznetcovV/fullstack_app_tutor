@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.lesson import LessonCreate, LessonResponse, LessonUpdate
 from app.dependencies.database import get_db
+from app.schemas.schedule import ScheduleResponse
 from app.services.lesson import (
     create_lesson_service,
     delete_lesson_service,
@@ -26,12 +27,12 @@ async def get_lessons(
 
 #Получение сегодняшних занятий
 @router.get("/today",
-            response_model=list[LessonResponse],
+            response_model=list[ScheduleResponse],
             status_code=status.HTTP_200_OK,
             summary="Получить сегодняшние занятия")
 async def get_today_lessons(
     db: AsyncSession = Depends(get_db)
-) -> list[LessonResponse]:
+) -> list[ScheduleResponse]:
     
     return await get_today_lesson_service(db=db)
 

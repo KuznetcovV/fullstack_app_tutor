@@ -18,3 +18,8 @@ class ScheduleResponse(BaseModel):
     old_date: date | None = None
     new_date: date | None = None
     transfer_id: int | None = None
+
+class FreeSlotResponse(BaseModel):
+    actual_date: date
+    time_start: time
+    time_end: time

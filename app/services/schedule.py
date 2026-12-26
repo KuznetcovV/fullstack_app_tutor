@@ -1,10 +1,12 @@
-from datetime import date, timedelta
+from datetime import date, timedelta, time
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from collections import defaultdict
 from app.models.lesson import Lesson, CancelledLesson, TransferredLesson
-from app.schemas.schedule import ScheduleResponse, LessonStatus
+from app.schemas.schedule import FreeSlotResponse, ScheduleResponse, LessonStatus
 from app.exceptions.schedule import ScheduleRangeTooLong, ScheduleDateFromAfterDateTo
+from app.core.config import WORK_DAY_START, WORK_DAY_END
+
 
 async def get_schedule_service(
         date_from: date,
@@ -118,3 +120,42 @@ async def get_schedule_service(
     ))
 
     return schedule
+
+
+async def get_free_slots_service(
+        db: AsyncSession,
+        date_from: date,
+        date_to: date | None = None) -> list[FreeSlotResponse]:
+
+    current_date = date_from
+
+    if date_to is None:
+        date_to = date_from
+
+    lessons = await get_schedule_service(db=db, date_from=date_from, date_to=date_to)
+    cursor = WORK_DAY_START
+    lessons_by_date = defaultdict(list)
+
+    for lesson in lessons:
+        lessons_by_date[lesson.lesson_date].append(lesson)
+
+    time_slots = []
+    while current_date <= date_to:
+
+        for lesson in lessons_by_date[current_date]:
+            if lesson.status in [LessonStatus.SCHEDULED, LessonStatus.TRANSFERRED_TO]:
+                start = max(WORK_DAY_START, lesson.time_start)
+                end = min(WORK_DAY_END, lesson.time_end)
+                if start >= end:
+                    continue
+
+                if cursor < start:
+                    time_slots.append(FreeSlotResponse(actual_date=current_date, time_start=cursor, time_end=start))
+                cursor = max(cursor, end)
+        if cursor < WORK_DAY_END:
+            time_slots.append(FreeSlotResponse(actual_date=current_date, time_start=cursor, time_end=WORK_DAY_END))
+
+        cursor = WORK_DAY_START
+        current_date += timedelta(days=1)
+
+    return time_slots
