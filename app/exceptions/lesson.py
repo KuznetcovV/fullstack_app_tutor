@@ -43,3 +43,7 @@ class LessonAlreadyTransferred(AppException):
 class LessonTransferNoChanges(AppException):
     status_code = 422
     detail = "Новая дата и время занятия совпадают с исходным."
+
+class TransferredLessonNotFound(AppException):
+    status_code = 404
+    detail = "Запись о переносе не найдена."
